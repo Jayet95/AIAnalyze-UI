@@ -152,11 +152,7 @@ describe("Local service transport", () => {
       'data: {"tool":{"name":"search_event_log","label":"Searching the Event Log"}}',
       'data: {"text":"Two driver resets."}',
       'data: {"done":true}',
-    ].join("
-
-") + "
-
-";
+    ].join("\n\n") + "\n\n";
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { headers: { "Content-Type": "text/event-stream" } })));
     const steps: string[] = [];
     let text = "";
