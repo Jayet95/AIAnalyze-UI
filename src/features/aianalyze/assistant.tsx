@@ -135,7 +135,7 @@ function Watching({ items, ask, mock }: { items: OverviewItem[]; ask: (q: string
   );
 }
 
-function TrendsCard({ t }: { t: Trends }) {
+export function TrendsCard({ t }: { t: Trends }) {
   const series = trendSeries(t);
   if (series.length === 0) return null;
   return (

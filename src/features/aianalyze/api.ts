@@ -122,7 +122,7 @@ export class LocalApi {
     sessionId: number | null,
     signal: AbortSignal,
     append: (text: string) => void,
-    onTool: (label: string) => void = () => {},
+    onTool: (label: string, name?: string) => void = () => {},
   ) {
     if (!validChat(messages))
       throw new Error(
@@ -134,7 +134,7 @@ export class LocalApi {
         const event = parseSseEvent(raw);
         if (event?.tool) {
           await new Promise((r) => setTimeout(r, 300));
-          if (!signal.aborted) onTool(event.tool.label);
+          if (!signal.aborted) onTool(event.tool.label, event.tool.name);
         }
         if (event?.text) {
           await new Promise((r) => setTimeout(r, 250));
@@ -170,7 +170,7 @@ export class LocalApi {
           const event = parseSseEvent(buffer.slice(0, boundary));
           buffer = buffer.slice(boundary + 2);
           if (event?.error) throw new Error(event.error);
-          if (event?.tool) onTool(event.tool.label);
+          if (event?.tool) onTool(event.tool.label, event.tool.name);
           if (event?.text) append(event.text);
           if (event?.done) {
             done = true;

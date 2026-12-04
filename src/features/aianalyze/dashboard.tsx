@@ -16,12 +16,13 @@ import {
   Radio,
   Gauge,
   Palette,
-  MessageSquareText,
+  CircuitBoard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ChatDrawer, useChat } from "./chat";
-import { AssistantScreen } from "./assistant";
+import { BoardScreen } from "./board/BoardScreen";
+import { partFromHash, type PartId } from "./board-rules";
 import { HealthScreen } from "./health";
 import { LiveScreen, SessionsScreen, SystemScreen } from "./screens";
 import { captureLabel, relativeTime } from "./rules";
@@ -29,7 +30,7 @@ import { usePC } from "./use-pc";
 import type { Alert } from "./types";
 import { AccountControl, LocalServiceProvider, PrivacyBanner, PrivacySettings, useServicePreferences } from "./service-preferences";
 const tabs = [
-  { id: "assistant", label: "Assistant", Icon: MessageSquareText, href: "#/" },
+  { id: "board", label: "Your PC", Icon: CircuitBoard, href: "#/" },
   { id: "health", label: "Health", Icon: HeartPulse, href: "#/health" },
   { id: "live", label: "Live", Icon: Activity, href: "#/live" },
   { id: "sessions", label: "Sessions", Icon: Gamepad2, href: "#/sessions" },
@@ -37,13 +38,15 @@ const tabs = [
 ];
 function parseHash() {
   const parts = window.location.hash.replace(/^#\//, "").split("/");
+  // "#/part/gpu" is the board zoomed into a part; unknown or old addresses ("#/assistant") open the board.
   return {
-    view: tabs.some((t) => t.id === parts[0]) ? parts[0] || "assistant" : "assistant",
+    view: parts[0] === "part" || !tabs.some((t) => t.id === parts[0]) ? "board" : (parts[0] ?? "board"),
     id: parts[0] === "sessions" && parts[1] && /^\d+$/.test(parts[1]) ? Number(parts[1]) : null,
+    part: parts[0] === "part" ? partFromHash(parts[1]) : null,
   };
 }
 export function Dashboard() {
-  const [location, setLocation] = useState({ view: "assistant", id: null as number | null });
+  const [location, setLocation] = useState({ view: "board", id: null as number | null, part: null as PartId | null });
   const [chatOpen, setChatOpen] = useState(false);
   const [toasts, setToasts] = useState<Alert[]>([]);
   const [bellOpen, setBellOpen] = useState(false);
@@ -51,22 +54,24 @@ export function Dashboard() {
   const pc = usePC(location.view, location.id);
   const prefs = useServicePreferences(pc.api, pc.ready);
   const chat = useChat(pc.api, pc.ready, prefs.refreshAccount);
-  const docked = location.view === "assistant";
+  const docked = location.view === "board";
   const toastTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => toastTimers.current.forEach(clearTimeout), []);
   useEffect(() => {
     const update = () => {
-      setLocation(parseHash());
-      window.scrollTo({ top: 0 });
+      const next = parseHash();
+      setLocation(next);
+      // Zooming into a part keeps the page where it is; changing tabs starts at the top.
+      if (next.part === null) window.scrollTo({ top: 0 });
     };
     update();
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
   useEffect(() => {
-    document.title = `${tabs.find((t) => t.id === location.view)?.label || "Assistant"} · AIAnalyze`;
-    // The chat lives in the page on the Assistant tab, so the drawer closes there.
-    if (location.view === "assistant") setChatOpen(false);
+    document.title = `${tabs.find((t) => t.id === location.view)?.label || "Your PC"} · AIAnalyze`;
+    // The chat lives in the page on the board, so the drawer closes there.
+    if (location.view === "board") setChatOpen(false);
   }, [location.view]);
   useEffect(() => {
     if (!pc.newAlerts.length) return;
@@ -240,8 +245,8 @@ export function Dashboard() {
                 {pc.pageError}
               </div>
             )}
-            {location.view === "assistant" && (
-              <AssistantScreen overview={pc.overview} trends={pc.trends} chat={chat} mock={pc.mock} ask={askNow} />
+            {location.view === "board" && (
+              <BoardScreen pc={{ ...pc, checkNow: () => void pc.checkNow() }} focus={location.part} chat={chat} ask={(q) => ask(q)} askNow={askNow} />
             )}
             {location.view === "health" && (
               <><PrivacyBanner prefs={prefs} /><HealthScreen

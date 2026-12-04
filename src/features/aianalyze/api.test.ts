@@ -156,8 +156,8 @@ describe("Local service transport", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { headers: { "Content-Type": "text/event-stream" } })));
     const steps: string[] = [];
     let text = "";
-    await new LocalApi().chat([{ role: "user", content: "Why?" }], null, new AbortController().signal, (t) => (text += t), (l) => steps.push(l));
-    expect(steps).toEqual(["Searching the Event Log"]);
+    await new LocalApi().chat([{ role: "user", content: "Why?" }], null, new AbortController().signal, (t) => (text += t), (l, name) => steps.push(`${name}: ${l}`));
+    expect(steps).toEqual(["search_event_log: Searching the Event Log"]);
     expect(text).toBe("Two driver resets.");
   });
 });

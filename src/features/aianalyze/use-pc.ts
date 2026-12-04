@@ -102,14 +102,14 @@ export function usePC(view: string, sessionId: number | null) {
     const load = async () => {
       if (document.hidden || stopped) return;
       try {
-        if (view === "health") {
+        if (view === "health" || view === "board") {
           const value = await api.get<Health>("/api/health");
           if (stopped) return;
           setHealth(value);
           if (checking && value.report?.atUtc !== previousReport.current && !value.running)
             setChecking(false);
         }
-        if (view === "live" || view === "system") {
+        if (view === "live" || view === "system" || view === "board") {
           const value = await api.get<Live>("/api/live?minutes=5");
           if (!stopped) setLive(value);
         }
@@ -121,7 +121,7 @@ export function usePC(view: string, sessionId: number | null) {
           const value = await api.get<SessionDetail>(`/api/sessions/${sessionId}`);
           if (!stopped) setDetail(value);
         }
-        if ((view === "system" || view === "live" || view === "health") && Date.now() - hardwareLoadedAt.current >= 30000) {
+        if ((view === "system" || view === "live" || view === "health" || view === "board") && Date.now() - hardwareLoadedAt.current >= 30000) {
           const value = await api.get<Specs>("/api/specs");
           if (!stopped) {
             hardwareLoadedAt.current = Date.now();
@@ -136,7 +136,7 @@ export function usePC(view: string, sessionId: number | null) {
     void load();
     const interval = setInterval(
       load,
-      view === "live" || view === "system" || (view === "health" && checking) ? 2000 : 30000,
+      view === "live" || view === "system" || ((view === "health" || view === "board") && checking) ? 2000 : view === "board" ? 5000 : 30000,
     );
     const visible = () => {
       if (!document.hidden) void load();
@@ -149,7 +149,7 @@ export function usePC(view: string, sessionId: number | null) {
     };
   }, [ready, view, sessionId, checking, api]);
   useEffect(() => {
-    if (!ready || !["health", "live", "system"].includes(view)) return;
+    if (!ready || !["health", "live", "system", "board"].includes(view)) return;
     let stopped = false;
     let pending = false;
     const poll = async () => {
@@ -169,7 +169,7 @@ export function usePC(view: string, sessionId: number | null) {
     return () => { stopped = true; clearInterval(interval); document.removeEventListener("visibilitychange", visible); };
   }, [ready, view, api]);
   useEffect(() => {
-    if (!ready || !["health", "system"].includes(view)) return;
+    if (!ready || !["health", "system", "board"].includes(view)) return;
     let stopped = false;
     let pending = false;
     const poll = async () => {
@@ -190,7 +190,7 @@ export function usePC(view: string, sessionId: number | null) {
   }, [ready, view, health?.report?.atUtc, api]);
   // Assistant home: the overview every 5 s while the tab is visible, trends every 5 minutes.
   useEffect(() => {
-    if (!ready || view !== "assistant") return;
+    if (!ready || !["assistant", "board"].includes(view)) return;
     let stopped = false;
     let pending = false;
     const poll = async () => {

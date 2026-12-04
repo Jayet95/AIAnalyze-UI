@@ -105,7 +105,7 @@ export function useChat(api: LocalApi, ready: boolean, refreshAccount: () => voi
           sessionId,
           abort.signal,
           (text) => patchLast((m) => ({ ...finishSteps(m), content: m.content + text })),
-          (label) => patchLast((m) => ({ ...m, tools: [...(finishSteps(m).tools ?? []), { label, done: false }] })),
+          (label, name) => patchLast((m) => ({ ...m, tools: [...(finishSteps(m).tools ?? []), { label, name, done: false }] })),
         );
         if (!abort.signal.aborted && controller.current === abort) {
           patchLast((m) => ({ ...finishSteps(m), completed: true }));
@@ -140,7 +140,10 @@ export function useChat(api: LocalApi, ready: boolean, refreshAccount: () => voi
     setDraft(context.question);
     setError("");
   };
-  return { messages, draft, setDraft, sessionId, configured, signInAvailable, streaming, error, refreshStatus, send, stop, newChat, prepare };
+  // Tools the assistant is running right now, so the board can light up the parts they're about.
+  const last = messages.at(-1);
+  const activeTools = streaming && last?.role === "assistant" ? (last.tools ?? []).filter((t) => !t.done && t.name).map((t) => t.name!) : [];
+  return { messages, draft, setDraft, sessionId, configured, signInAvailable, streaming, error, refreshStatus, send, stop, newChat, prepare, activeTools };
 }
 export type Chat = ReturnType<typeof useChat>;
 

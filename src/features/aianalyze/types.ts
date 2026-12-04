@@ -109,7 +109,7 @@ export type Specs = {
   ramTotalGb: number;
   gpus: { name: string; vramGb: number; driverVersion: string }[];
 };
-export type ToolStep = { label: string; done: boolean };
+export type ToolStep = { label: string; done: boolean; name?: string | undefined };
 export type Message = { role: "user" | "assistant"; content: string; completed?: boolean; tools?: ToolStep[] };
 export type Account = {
   signInConfigured: boolean;
