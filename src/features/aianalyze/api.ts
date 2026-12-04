@@ -2,13 +2,14 @@ import sampleData from "./ui-fixtures.json";
 import coolingSamples from "./cooling-fixtures.json";
 import memorySamples from "./memory-fixtures.json";
 import accountSamples from "./account-fixtures.json";
-import type { Account, Cooling, FeedbackVote, Health, MemorySetup, Message, Privacy, Status } from "./types";
+import type { Account, Cooling, FeedbackVote, Health, MemorySetup, Message, Notifications, Overview, Privacy, Status, Trends } from "./types";
 import { parseSseEvent, validChat } from "./rules";
 export const fixtures = { ...sampleData, ...accountSamples, "/api/cooling": coolingSamples["/api/cooling"], "/api/memory": memorySamples["/api/memory"] };
 export class LocalApi {
   mock = false;
   private mockAccount: Account = structuredClone(accountSamples["/api/account"]) as Account;
   private mockPrivacy: Privacy = structuredClone(accountSamples["/api/privacy"]);
+  private mockNotifications: Notifications = structuredClone(sampleData["/api/notifications"]) as Notifications;
   async initialize(forceMock: boolean) {
     this.mock = forceMock;
     if (!forceMock) {
@@ -25,6 +26,7 @@ export class LocalApi {
       const p = path.split("?")[0] || path;
       if (p === "/api/account") return structuredClone(this.mockAccount) as T;
       if (p === "/api/privacy") return structuredClone(this.mockPrivacy) as T;
+      if (p === "/api/notifications") return structuredClone(this.mockNotifications) as T;
       if (p === "/api/chat/status") return { configured: this.mockAccount.assistant !== "Off", mode: this.mockAccount.assistant, signInAvailable: this.mockAccount.signInConfigured } as T;
       const records: Record<string, unknown> = fixtures;
       const data =
@@ -69,6 +71,24 @@ export class LocalApi {
     if (this.mock) { this.mockPrivacy.preview.feedback.push(structuredClone(vote)); return; }
     await this.post("/api/feedback", vote);
   }
+  /** The Assistant home screen: verdict, headline, live issues, failing checks, trends and suggested questions. */
+  overview() {
+    return this.get<Overview>("/api/assistant/overview");
+  }
+  trends() {
+    return this.get<Trends>("/api/trends");
+  }
+  notifications() {
+    return this.get<Notifications>("/api/notifications");
+  }
+  async setEmailAlerts(emailAlerts: boolean) {
+    if (this.mock) { this.mockNotifications = { ...this.mockNotifications, emailAlerts }; return; }
+    await this.post("/api/notifications", { emailAlerts });
+  }
+  async sendTestEmail() {
+    if (this.mock) return;
+    await this.post("/api/notifications/test", {});
+  }
   async check() {
     if (this.mock) {
       await new Promise((resolve) => setTimeout(resolve, 1400));
@@ -102,6 +122,7 @@ export class LocalApi {
     sessionId: number | null,
     signal: AbortSignal,
     append: (text: string) => void,
+    onTool: (label: string) => void = () => {},
   ) {
     if (!validChat(messages))
       throw new Error(
@@ -111,6 +132,10 @@ export class LocalApi {
       for (const raw of fixtures["POST /api/chat (event stream)"]) {
         if (signal.aborted) return;
         const event = parseSseEvent(raw);
+        if (event?.tool) {
+          await new Promise((r) => setTimeout(r, 300));
+          if (!signal.aborted) onTool(event.tool.label);
+        }
         if (event?.text) {
           await new Promise((r) => setTimeout(r, 250));
           if (!signal.aborted) append(event.text);
@@ -145,6 +170,7 @@ export class LocalApi {
           const event = parseSseEvent(buffer.slice(0, boundary));
           buffer = buffer.slice(boundary + 2);
           if (event?.error) throw new Error(event.error);
+          if (event?.tool) onTool(event.tool.label);
           if (event?.text) append(event.text);
           if (event?.done) {
             done = true;

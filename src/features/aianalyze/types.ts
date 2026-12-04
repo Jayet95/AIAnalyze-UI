@@ -109,7 +109,8 @@ export type Specs = {
   ramTotalGb: number;
   gpus: { name: string; vramGb: number; driverVersion: string }[];
 };
-export type Message = { role: "user" | "assistant"; content: string; completed?: boolean };
+export type ToolStep = { label: string; done: boolean };
+export type Message = { role: "user" | "assistant"; content: string; completed?: boolean; tools?: ToolStep[] };
 export type Account = {
   signInConfigured: boolean;
   signedIn: boolean;
@@ -121,3 +122,30 @@ export type Account = {
 export type ChatStatus = { configured: boolean; mode?: "Off" | "Account" | "ApiKey"; signInAvailable?: boolean };
 export type Privacy = { consent: boolean | null; serverConfigured: boolean; preview: { deviceId: string; snapshot: unknown; feedback: unknown[] } };
 export type FeedbackVote = { target: "health" | "finding" | "answer"; kind: string; helpful: boolean };
+export type OverviewItem = {
+  source: "live" | "health" | "trend" | string;
+  id: string;
+  severity: Severity;
+  title: string;
+  detail: string;
+  active: boolean;
+  sinceUtc: string | null;
+  question: string;
+};
+export type Overview = {
+  atUtc: string;
+  verdict: "good" | "attention" | "problem" | string;
+  headline: string;
+  playing: { application: string; fps: number | null } | null;
+  now: { cpuTemp: number | null; cpuLoad: number | null; gpuTemp: number | null; gpuLoad: number | null; memoryPercent: number | null } | null;
+  items: OverviewItem[];
+  suggestedQuestions: string[];
+  healthCheckedUtc: string | null;
+  trendsCheckedUtc: string | null;
+};
+export type Trends = {
+  atUtc: string | null;
+  problems: { id: string; severity: Severity; title: string; detail: string; question: string }[];
+  history: { day: string; values: Record<string, number | null> }[];
+};
+export type Notifications = { emailAlerts: boolean; available: boolean; email: string | null; reason: string | null; dailyLimit: number };

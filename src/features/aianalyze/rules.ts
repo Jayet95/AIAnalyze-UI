@@ -26,14 +26,18 @@ export function isFpsDip(fps: number | null, median: number | null) {
 }
 export function parseSseEvent(
   event: string,
-): { text?: string; done?: boolean; error?: string } | null {
+): { text?: string; tool?: { name: string; label: string }; done?: boolean; error?: string } | null {
   const data = event
     .split("\n")
     .filter((line) => line.startsWith("data:"))
     .map((line) => line.slice(5).trim())
     .join("\n");
   if (!data) return null;
-  return JSON.parse(data);
+  try {
+    return JSON.parse(data);
+  } catch {
+    return null;
+  }
 }
 export function relativeTime(value: string | null, mock = false) {
   if (!value) return "Waiting for sensors";

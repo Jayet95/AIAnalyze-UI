@@ -16,10 +16,12 @@ import {
   Radio,
   Gauge,
   Palette,
+  MessageSquareText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChatDrawer, type ChatContext } from "./chat";
+import { ChatDrawer, useChat } from "./chat";
+import { AssistantScreen } from "./assistant";
 import { HealthScreen } from "./health";
 import { LiveScreen, SessionsScreen, SystemScreen } from "./screens";
 import { captureLabel, relativeTime } from "./rules";
@@ -27,7 +29,8 @@ import { usePC } from "./use-pc";
 import type { Alert } from "./types";
 import { AccountControl, LocalServiceProvider, PrivacyBanner, PrivacySettings, useServicePreferences } from "./service-preferences";
 const tabs = [
-  { id: "health", label: "Health", Icon: HeartPulse, href: "#/" },
+  { id: "assistant", label: "Assistant", Icon: MessageSquareText, href: "#/" },
+  { id: "health", label: "Health", Icon: HeartPulse, href: "#/health" },
   { id: "live", label: "Live", Icon: Activity, href: "#/live" },
   { id: "sessions", label: "Sessions", Icon: Gamepad2, href: "#/sessions" },
   { id: "system", label: "System", Icon: Monitor, href: "#/system" },
@@ -35,19 +38,20 @@ const tabs = [
 function parseHash() {
   const parts = window.location.hash.replace(/^#\//, "").split("/");
   return {
-    view: tabs.some((t) => t.id === parts[0]) ? parts[0] || "health" : "health",
+    view: tabs.some((t) => t.id === parts[0]) ? parts[0] || "assistant" : "assistant",
     id: parts[0] === "sessions" && parts[1] && /^\d+$/.test(parts[1]) ? Number(parts[1]) : null,
   };
 }
 export function Dashboard() {
-  const [location, setLocation] = useState({ view: "health", id: null as number | null });
+  const [location, setLocation] = useState({ view: "assistant", id: null as number | null });
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatContext, setChatContext] = useState<ChatContext>({ sessionId: null, question: "" });
   const [toasts, setToasts] = useState<Alert[]>([]);
   const [bellOpen, setBellOpen] = useState(false);
   const [rgbEnabled, setRgbEnabled] = useState(true);
   const pc = usePC(location.view, location.id);
   const prefs = useServicePreferences(pc.api, pc.ready);
+  const chat = useChat(pc.api, pc.ready, prefs.refreshAccount);
+  const docked = location.view === "assistant";
   const toastTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => toastTimers.current.forEach(clearTimeout), []);
   useEffect(() => {
@@ -60,7 +64,9 @@ export function Dashboard() {
     return () => window.removeEventListener("hashchange", update);
   }, []);
   useEffect(() => {
-    document.title = `${tabs.find((t) => t.id === location.view)?.label || "Health"} · AIAnalyze`;
+    document.title = `${tabs.find((t) => t.id === location.view)?.label || "Assistant"} · AIAnalyze`;
+    // The chat lives in the page on the Assistant tab, so the drawer closes there.
+    if (location.view === "assistant") setChatOpen(false);
   }, [location.view]);
   useEffect(() => {
     if (!pc.newAlerts.length) return;
@@ -72,10 +78,17 @@ export function Dashboard() {
     );
     toastTimers.current.push(timer);
   }, [pc.newAlerts]);
+  // "Ask about this" puts the question in the composer to edit; on the Assistant tab the docked chat takes it,
+  // elsewhere the drawer opens. An item's "Ask" on the Assistant tab sends right away.
   const ask = (question = "", sessionId: number | null = null) => {
-    setChatContext({ question, sessionId });
-    setChatOpen(true);
+    chat.prepare({ question, sessionId });
+    chat.refreshStatus();
+    if (!docked) setChatOpen(true);
     setBellOpen(false);
+  };
+  const askNow = (question: string) => {
+    chat.prepare({ question: "", sessionId: null });
+    void chat.send(question);
   };
   const alertAsk = (a: Alert) => {
     ask(`Explain this alert and what I should do: ${a.message}`, a.sessionId);
@@ -93,7 +106,7 @@ export function Dashboard() {
     <LocalServiceProvider api={pc.api}><div className={`app-shell desktop-console ${rgbEnabled ? "rgb-enabled" : "rgb-disabled"}`}>
       <header className="topbar">
         <div className="topbar-inner">
-          <a className="brand" href="#/" aria-label="AIAnalyze health home">
+          <a className="brand" href="#/" aria-label="AIAnalyze home">
             <span className="brand-mark">
               <Gauge size={24} strokeWidth={1.8} />
             </span>
@@ -227,6 +240,9 @@ export function Dashboard() {
                 {pc.pageError}
               </div>
             )}
+            {location.view === "assistant" && (
+              <AssistantScreen overview={pc.overview} trends={pc.trends} chat={chat} mock={pc.mock} ask={askNow} />
+            )}
             {location.view === "health" && (
               <><PrivacyBanner prefs={prefs} /><HealthScreen
                 health={pc.health}
@@ -274,14 +290,13 @@ export function Dashboard() {
         </footer>
       </main>
       <ChatDrawer
-        open={chatOpen}
+        open={chatOpen && !docked}
         onOpenChange={setChatOpen}
-        context={chatContext}
-        api={pc.api}
+        chat={chat}
         mock={pc.mock}
-        refreshAccount={prefs.refreshAccount}
+        suggestions={pc.overview?.suggestedQuestions}
       />
-      <PrivacySettings prefs={prefs} />
+      <PrivacySettings prefs={prefs} mock={pc.mock} />
       <div className="toast-stack" aria-live="polite">
         {prefs.notice && <article className="alert-toast info"><div className="toast-heading"><UserNotice text={prefs.notice} /><Button variant="ghost" size="icon" aria-label="Dismiss account notification" onClick={() => prefs.setNotice("")}><X size={15} /></Button></div></article>}
         {toasts.map((a) => (

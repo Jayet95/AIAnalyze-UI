@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LocalApi } from "./api";
-import type { Alert, Cooling, Health, Live, MemorySetup, Session, SessionDetail, Specs, Status } from "./types";
+import type { Alert, Cooling, Health, Live, MemorySetup, Overview, Session, SessionDetail, Specs, Status, Trends } from "./types";
 import { COOLING_POLL_MS } from "./cooling-rules";
 import { MEMORY_POLL_MS } from "./memory-rules";
 export function usePC(view: string, sessionId: number | null) {
@@ -17,6 +17,8 @@ export function usePC(view: string, sessionId: number | null) {
   const [coolingError, setCoolingError] = useState("");
   const [memory, setMemory] = useState<MemorySetup | null>(null);
   const [memoryError, setMemoryError] = useState("");
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [trends, setTrends] = useState<Trends | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [newAlerts, setNewAlerts] = useState<Alert[]>([]);
   const [unread, setUnread] = useState(0);
@@ -186,6 +188,36 @@ export function usePC(view: string, sessionId: number | null) {
     document.addEventListener("visibilitychange", visible);
     return () => { stopped = true; clearInterval(interval); document.removeEventListener("visibilitychange", visible); };
   }, [ready, view, health?.report?.atUtc, api]);
+  // Assistant home: the overview every 5 s while the tab is visible, trends every 5 minutes.
+  useEffect(() => {
+    if (!ready || view !== "assistant") return;
+    let stopped = false;
+    let pending = false;
+    const poll = async () => {
+      if (stopped || pending || document.hidden) return;
+      pending = true;
+      try {
+        const value = await api.overview();
+        if (!stopped) setOverview(value);
+      } catch (e) {
+        if (!stopped) setPageError(e instanceof Error ? e.message : "The overview could not load.");
+      } finally { pending = false; }
+    };
+    const loadTrends = async () => {
+      if (stopped || document.hidden) return;
+      try {
+        const value = await api.trends();
+        if (!stopped) setTrends(value);
+      } catch { /* Trends are optional; the overview already lists potential problems. */ }
+    };
+    void poll();
+    void loadTrends();
+    const interval = setInterval(poll, 5000);
+    const trendInterval = setInterval(loadTrends, 300000);
+    const visible = () => { if (!document.hidden) void poll(); };
+    document.addEventListener("visibilitychange", visible);
+    return () => { stopped = true; clearInterval(interval); clearInterval(trendInterval); document.removeEventListener("visibilitychange", visible); };
+  }, [ready, view, api]);
   const checkNow = useCallback(async () => {
     previousReport.current = health?.report?.atUtc || null;
     setChecking(true);
@@ -213,6 +245,8 @@ export function usePC(view: string, sessionId: number | null) {
     coolingError,
     memory,
     memoryError,
+    overview,
+    trends,
     alerts,
     newAlerts,
     unread,

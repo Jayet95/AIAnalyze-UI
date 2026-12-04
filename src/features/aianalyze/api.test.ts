@@ -124,4 +124,44 @@ describe("Local service transport", () => {
     await api.initialize(false);
     expect(api.mock).toBe(true);
   });
+  it("turns email alerts on and sends a test email through the local service", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"emailAlerts":true}'));
+    vi.stubGlobal("fetch", fetchMock);
+    const api = new LocalApi();
+    await api.setEmailAlerts(true);
+    await api.sendTestEmail();
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/notifications", expect.objectContaining({ method: "POST", body: JSON.stringify({ emailAlerts: true }) }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/notifications/test", expect.objectContaining({ method: "POST" }));
+  });
+  it("shows the service's reason when email alerts are refused", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response('{"error":"Sign in first"}', { status: 400 })));
+    await expect(new LocalApi().setEmailAlerts(true)).rejects.toThrow("Sign in first");
+  });
+  it("keeps sample email alerts consistent without network calls", async () => {
+    const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
+    const api = new LocalApi(); await api.initialize(true);
+    expect((await api.notifications()).emailAlerts).toBe(false);
+    await api.setEmailAlerts(true);
+    expect((await api.notifications()).emailAlerts).toBe(true);
+    expect((await api.overview()).items.length).toBeGreaterThan(0);
+    expect((await api.trends()).history.length).toBeGreaterThan(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("reports tool steps and text from the chat stream", async () => {
+    const body = [
+      'data: {"tool":{"name":"search_event_log","label":"Searching the Event Log"}}',
+      'data: {"text":"Two driver resets."}',
+      'data: {"done":true}',
+    ].join("
+
+") + "
+
+";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { headers: { "Content-Type": "text/event-stream" } })));
+    const steps: string[] = [];
+    let text = "";
+    await new LocalApi().chat([{ role: "user", content: "Why?" }], null, new AbortController().signal, (t) => (text += t), (l) => steps.push(l));
+    expect(steps).toEqual(["Searching the Event Log"]);
+    expect(text).toBe("Two driver resets.");
+  });
 });
